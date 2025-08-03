@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Planilha de Controle para Fonoaudiologia (Colaborativo)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Lato', sans-serif;
+            background-color: #f0f4f8;
+        }
+        .tab-active {
+            border-bottom: 3px solid #00796B;
+            color: #00796B;
+            font-weight: 700;
+        }
+        .tab {
+            cursor: pointer;
+            padding: 10px 16px;
+            transition: all 0.3s ease;
+        }
+        .dashboard-card {
+            background-color: white;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            transition: transform 0.2s;
+        }
+        .dashboard-card:hover {
+            transform: translateY(-5px);
+        }
+        .table-input, .table-select {
+            width: 100%;
+            background-color: transparent;
+            border: 1px solid transparent;
+            padding: 8px;
+            border-radius: 4px;
+            transition: border-color 0.2s;
+        }
+        .table-input:focus, .table-select:focus {
+            outline: none;
+            border-color: #00796B;
+        }
+        tr.highlight-pending {
+            background-color: #FFF9C4 !important;
+        }
+        tr.highlight-caa {
+            background-color: #E0F2F1 !important;
+        }
+        .add-row-btn {
+            background-color: #00796B;
+            color: white;
+            transition: background-color 0.3s;
+        }
+        .add-row-btn:hover {
+            background-color: #004D40;
+        }
+        .delete-btn {
+            background-color: #EF5350;
+            color: white;
+            transition: background-color 0.3s;
+        }
+        .delete-btn:hover {
+            background-color: #C62828;
+        }
+        .share-btn {
+            background-color: #00897B;
+            color: white;
+            transition: background-color 0.3s;
+        }
+        .share-btn:hover {
+            background-color: #00695C;
+        }
+        .icon {
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-size: 24px;
+        }
+        #loader {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+        }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #00796B;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    
+    <div id="loader">
+        <div class="spinner"></div>
+    </div>
+    
+    <!-- Mensagem de erro de configuração -->
+    <div id="config-error" class="hidden text-center p-8 bg-red-100 text-red-700 rounded-lg m-8 border border-red-300">
+        <h2 class="text-2xl font-bold mb-4">⚠️ Erro de Configuração</h2>
+        <p class="mb-2">Parece que as chaves de configuração do Firebase não foram inseridas corretamente no código.</p>
+        <p>Para que o dashboard funcione, por favor, siga os passos para criar um projeto no Firebase, copie o objeto `firebaseConfig` e cole-o no lugar indicado no código deste arquivo.</p>
+    </div>
+
+    <div id="app-container" class="max-w-7xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden">
+        <header class="p-6 bg-teal-700 text-white">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center space-x-4">
+                    <!-- SVG da Fonoaudióloga -->
+                    <div class="flex-shrink-0">
+                        <svg class="w-16 h-16 text-teal-200" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M25 90V70C25 64.4772 29.4772 60 35 60H45C50.5228 60 55 64.4772 55 70V90" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                            <circle cx="40" cy="40" r="10" stroke="currentColor" stroke-width="4"/>
+                            <path d="M65 82V70C65 67.2386 67.2386 65 70 65H75C77.7614 65 80 67.2386 80 70V82" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                            <circle cx="72.5" cy="52.5" r="7.5" stroke="currentColor" stroke-width="4"/>
+                            <path d="M55 45C60 40 65 40 70 45" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+                            <path d="M48 42L54 38" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl md:text-3xl font-bold">Painel de Controle de Pacientes (Colaborativo)</h1>
+                        <p class="text-teal-200 mt-1">Um ambiente compartilhado para gestão e análise de dados fonoaudiológicos.</p>
+                    </div>
+                </div>
+                <!-- Botão de Compartilhar -->
+                <div>
+                    <button id="share-btn" class="share-btn font-bold py-2 px-4 rounded-lg flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" />
+                        </svg>
+                        <span id="share-btn-text">Compartilhar</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="border-b border-gray-200">
+            <nav class="flex -mb-px px-6">
+                <button id="tab-dashboard" class="tab tab-active">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline-block mr-2" viewBox="0 0 20 20" fill="currentColor"><path d="M2 10a8 8 0 018-8v8h8a8 8 0 11-16 0z" /><path d="M12 2.252A8.014 8.014 0 0117.748 8H12V2.252z" /></svg>
+                    Dashboard
+                </button>
+                <button id="tab-pacientes" class="tab text-gray-500">
+                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline-block mr-2" viewBox="0 0 20 20" fill="currentColor"><path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" /></svg>
+                    Pacientes
+                </button>
+            </nav>
+        </div>
+
+        <!-- Conteúdo do Dashboard -->
+        <div id="content-dashboard" class="p-6 md:p-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="dashboard-card"><div class="flex items-center"><div class="icon bg-blue-100 text-blue-600">👥</div><div class="ml-4"><p class="text-gray-500 text-sm">Total de Pacientes</p><p id="total-pacientes" class="text-3xl font-bold">0</p></div></div></div>
+                <div class="dashboard-card"><div class="flex items-center"><div class="icon bg-yellow-100 text-yellow-600">⚠️</div><div class="ml-4"><p class="text-gray-500 text-sm">Declarações Pendentes</p><p id="total-pendencias" class="text-3xl font-bold">0</p></div></div></div>
+                <div class="dashboard-card"><div class="flex items-center"><div class="icon bg-green-100 text-green-600">🗣️</div><div class="ml-4"><p class="text-gray-500 text-sm">Pacientes em Uso de CAA</p><p id="total-caa" class="text-3xl font-bold">0</p></div></div></div>
+                <div class="dashboard-card"><div class="flex items-center"><div class="icon bg-purple-100 text-purple-600">🎂</div><div class="ml-4"><p class="text-gray-500 text-sm">Idade Média</p><p id="idade-media" class="text-3xl font-bold">0</p></div></div></div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-8">
+                <div class="lg:col-span-2 dashboard-card"><h3 class="font-bold text-lg mb-4">Meios Comunicativos</h3><canvas id="meios-chart"></canvas></div>
+                <div class="dashboard-card"><h3 class="font-bold text-lg mb-4">Pacientes com Pendências</h3><ul id="lista-pendencias" class="space-y-2 text-gray-700"></ul></div>
+            </div>
+        </div>
+
+        <!-- Conteúdo da Planilha de Pacientes -->
+        <div id="content-pacientes" class="hidden p-2 md:p-4">
+            <div class="overflow-x-auto">
+                <table class="min-w-full bg-white">
+                    <thead class="bg-teal-50">
+                        <tr>
+                            <th class="p-3 text-sm font-bold text-gray-600 uppercase tracking-wider text-left">Nome</th>
+                            <th class="p-3 text-sm font-bold text-gray-600 uppercase tracking-wider text-left">Nascimento</th>
+                            <th class="p-3 text-sm font-bold text-gray-600 uppercase tracking-wider text-left">Idade</th>
+                            <th class="p-3 text-sm font-bold text-gray-600 uppercase tracking-wider text-left">Meio Comunicativo</th>
+                            <th class="p-3 text-sm font-bold text-gray-600 uppercase tracking-wider text-left">Usa CAA?</th>
+                            <th class="p-3 text-sm font-bold text-gray-600 uppercase tracking-wider text-left">Declaração?</th>
+                            <th class="p-3 text-sm font-bold text-gray-600 uppercase tracking-wider text-left">Observações</th>
+                            <th class="p-3 text-sm font-bold text-gray-600 uppercase tracking-wider text-center">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pacientes-table-body" class="divide-y divide-gray-200"></tbody>
+                </table>
+            </div>
+            <div class="mt-4 flex justify-start"><button id="add-row" class="add-row-btn font-bold py-2 px-4 rounded-lg flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" /></svg>Adicionar Paciente</button></div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Importações do Firebase
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, collection, onSnapshot, addDoc, updateDoc, deleteDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const loader = document.getElementById('loader');
+            const appContainer = document.getElementById('app-container');
+            const configErrorDiv = document.getElementById('config-error');
+
+            // --- INÍCIO DA CONFIGURAÇÃO DO FIREBASE ---
+            // SUBSTITUA O BLOCO A SEGUIR PELAS CONFIGURAÇÕES DO SEU PROJETO FIREBASE
+            // Você pode encontrar essas chaves nas configurações do seu projeto no console do Firebase.
+            const firebaseConfig = {
+              apiKey: "SUA_API_KEY",
+              authDomain: "SEU_PROJECT_ID.firebaseapp.com",
+              projectId: "SEU_PROJECT_ID",
+              storageBucket: "SEU_PROJECT_ID.appspot.com",
+              messagingSenderId: "SEU_MESSAGING_SENDER_ID",
+              appId: "SEU_APP_ID"
+            };
+            const appId = firebaseConfig.projectId; // O ID do app será o mesmo do seu projeto
+            // --- FIM DA CONFIGURAÇÃO DO FIREBASE ---
+            
+            // VERIFICAÇÃO DE CONFIGURAÇÃO: Checa se as chaves foram substituídas.
+            if (firebaseConfig.apiKey === "SUA_API_KEY" || !firebaseConfig.projectId || firebaseConfig.projectId === "SEU_PROJECT_ID") {
+                loader.style.display = 'none';
+                appContainer.style.display = 'none';
+                configErrorDiv.style.display = 'block';
+                return; // Interrompe a execução se não estiver configurado
+            }
+            
+            const app = initializeApp(firebaseConfig);
+            const auth = getAuth(app);
+            const db = getFirestore(app);
+            setLogLevel('debug');
+
+            // Autenticação
+            try {
+                await signInAnonymously(auth);
+            } catch (error) {
+                console.error("Erro na autenticação:", error);
+                loader.style.display = 'none';
+                appContainer.style.display = 'none';
+                configErrorDiv.style.display = 'block';
+                configErrorDiv.innerHTML = '<h2 class="text-2xl font-bold mb-4">⚠️ Erro de Conexão</h2><p>Não foi possível conectar ao Firebase. Verifique se as chaves de configuração estão corretas e se o domínio está autorizado no seu projeto Firebase.</p>';
+                return;
+            }
+            
+            let meiosChartInstance = null;
+
+            onAuthStateChanged(auth, user => {
+                if (user) {
+                    const pacientesCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'pacientes');
+                    appContainer.style.display = 'block'; // Mostra o app
+                    setupApp(pacientesCollectionRef);
+                } else {
+                    console.log("Usuário não autenticado.");
+                    loader.style.display = 'none';
+                }
+            });
+
+            function setupApp(pacientesCollectionRef) {
+                // Elementos do DOM
+                const tabDashboard = document.getElementById('tab-dashboard');
+                const tabPacientes = document.getElementById('tab-pacientes');
+                const contentDashboard = document.getElementById('content-dashboard');
+                const contentPacientes = document.getElementById('content-pacientes');
+                const tableBody = document.getElementById('pacientes-table-body');
+                const addRowBtn = document.getElementById('add-row');
+                const shareBtn = document.getElementById('share-btn');
+                const shareBtnText = document.getElementById('share-btn-text');
+
+                // Listener para dados em tempo real
+                onSnapshot(pacientesCollectionRef, (snapshot) => {
+                    const pacientes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    renderPacientesTable(pacientes);
+                    renderDashboard(pacientes);
+                    loader.style.display = 'none';
+                }, (error) => {
+                    console.error("Erro ao buscar dados: ", error);
+                    loader.style.display = 'none';
+                });
+
+                const calcularIdade = (dob) => {
+                    if (!dob) return '';
+                    const birthDate = new Date(dob);
+                    const today = new Date();
+                    let age = today.getFullYear() - birthDate.getFullYear();
+                    const m = today.getMonth() - birthDate.getMonth();
+                    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+                        age--;
+                    }
+                    return age >= 0 ? age : '';
+                };
+
+                const renderPacientesTable = (pacientes) => {
+                    tableBody.innerHTML = '';
+                    pacientes.forEach(p => {
+                        const row = document.createElement('tr');
+                        row.dataset.id = p.id;
+                        row.className = 'hover:bg-gray-50';
+                        const idade = calcularIdade(p.dob);
+
+                        row.innerHTML = `
+                            <td class="p-1"><input type="text" class="table-input" value="${p.nome || ''}" data-field="nome"></td>
+                            <td class="p-1"><input type="date" class="table-input" value="${p.dob || ''}" data-field="dob"></td>
+                            <td class="p-3 text-gray-700">${idade}</td>
+                            <td class="p-1"><select class="table-select" data-field="meio"><option ${p.meio === 'Oral' ? 'selected' : ''}>Oral</option><option ${p.meio === 'Libras' ? 'selected' : ''}>Libras</option><option ${p.meio === 'Comunicação Gestual' ? 'selected' : ''}>Comunicação Gestual</option><option ${p.meio === 'Oral e Gestual' ? 'selected' : ''}>Oral e Gestual</option><option ${p.meio === 'Outro' ? 'selected' : ''}>Outro</option></select></td>
+                            <td class="p-1"><select class="table-select" data-field="usaCAA"><option ${p.usaCAA === 'Sim' ? 'selected' : ''}>Sim</option><option ${p.usaCAA === 'Não' ? 'selected' : ''}>Não</option></select></td>
+                            <td class="p-1"><select class="table-select" data-field="declaracao"><option ${p.declaracao === 'Sim' ? 'selected' : ''}>Sim</option><option ${p.declaracao === 'Não' ? 'selected' : ''}>Não</option><option ${p.declaracao === 'Pendente' ? 'selected' : ''}>Pendente</option></select></td>
+                            <td class="p-1"><input type="text" class="table-input" value="${p.obs || ''}" data-field="obs"></td>
+                            <td class="p-1 text-center"><button class="delete-btn p-2 rounded-md text-xs">Excluir</button></td>
+                        `;
+                        
+                        if (p.declaracao === 'Pendente') row.classList.add('highlight-pending');
+                        if (p.usaCAA === 'Sim') row.classList.add('highlight-caa');
+                        tableBody.appendChild(row);
+                    });
+                };
+
+                const renderDashboard = (pacientes) => {
+                    const totalPacientes = pacientes.length;
+                    const totalPendencias = pacientes.filter(p => p.declaracao === 'Pendente').length;
+                    const totalCAA = pacientes.filter(p => p.usaCAA === 'Sim').length;
+                    const idades = pacientes.map(p => calcularIdade(p.dob)).filter(age => age !== '');
+                    const idadeMedia = idades.length > 0 ? (idades.reduce((a, b) => a + b, 0) / idades.length).toFixed(1) : 0;
+
+                    document.getElementById('total-pacientes').textContent = totalPacientes;
+                    document.getElementById('total-pendencias').textContent = totalPendencias;
+                    document.getElementById('total-caa').textContent = totalCAA;
+                    document.getElementById('idade-media').textContent = idadeMedia;
+                    
+                    const listaPendencias = document.getElementById('lista-pendencias');
+                    listaPendencias.innerHTML = '';
+                    const pacientesPendentes = pacientes.filter(p => p.declaracao === 'Pendente');
+                    if (pacientesPendentes.length === 0) {
+                        listaPendencias.innerHTML = '<li class="text-gray-400">Nenhuma pendência encontrada.</li>';
+                    } else {
+                        pacientesPendentes.forEach(p => {
+                            const li = document.createElement('li');
+                            li.textContent = p.nome;
+                            listaPendencias.appendChild(li);
+                        });
+                    }
+
+                    const ctx = document.getElementById('meios-chart').getContext('2d');
+                    const meiosData = pacientes.reduce((acc, p) => {
+                        if(p.meio) acc[p.meio] = (acc[p.meio] || 0) + 1;
+                        return acc;
+                    }, {});
+
+                    if (meiosChartInstance) meiosChartInstance.destroy();
+                    meiosChartInstance = new Chart(ctx, {
+                        type: 'doughnut',
+                        data: { labels: Object.keys(meiosData), datasets: [{ data: Object.values(meiosData), backgroundColor: ['#00796B', '#00ACC1', '#4DB6AC', '#80CBC4', '#B2DFDB'], borderColor: '#fff', borderWidth: 2 }] },
+                        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+                    });
+                };
+
+                // Event Listeners para CRUD
+                tableBody.addEventListener('change', async (e) => {
+                    const target = e.target;
+                    if (target.matches('.table-input') || target.matches('.table-select')) {
+                        const id = target.closest('tr').dataset.id;
+                        const field = target.dataset.field;
+                        const value = target.value;
+                        const docRef = doc(pacientesCollectionRef, id);
+                        try { await updateDoc(docRef, { [field]: value }); } catch (error) { console.error("Erro ao atualizar documento: ", error); }
+                    }
+                });
+
+                tableBody.addEventListener('click', async (e) => {
+                    if (e.target.classList.contains('delete-btn')) {
+                        const id = e.target.closest('tr').dataset.id;
+                        const docRef = doc(pacientesCollectionRef, id);
+                        try { await deleteDoc(docRef); } catch (error) { console.error("Erro ao excluir documento: ", error); }
+                    }
+                });
+
+                addRowBtn.addEventListener('click', async () => {
+                    try {
+                        await addDoc(pacientesCollectionRef, {
+                            nome: 'Novo Paciente', dob: '', meio: 'Oral', usaCAA: 'Não', declaracao: 'Pendente', obs: ''
+                        });
+                    } catch (error) { console.error("Erro ao adicionar documento: ", error); }
+                });
+
+                // Lógica do botão de compartilhar
+                shareBtn.addEventListener('click', () => {
+                    const url = window.location.href;
+                    const textArea = document.createElement('textarea');
+                    textArea.value = url;
+                    document.body.appendChild(textArea);
+                    textArea.focus();
+                    textArea.select();
+                    try {
+                        document.execCommand('copy');
+                        shareBtnText.textContent = 'Link Copiado!';
+                        setTimeout(() => {
+                            shareBtnText.textContent = 'Compartilhar';
+                        }, 2000);
+                    } catch (err) {
+                        console.error('Falha ao copiar o link: ', err);
+                    }
+                    document.body.removeChild(textArea);
+                });
+
+                // Navegação por abas
+                const switchTab = (activeTab) => {
+                    if (activeTab === 'dashboard') {
+                        tabDashboard.classList.add('tab-active');
+                        tabPacientes.classList.remove('tab-active');
+                        contentDashboard.classList.remove('hidden');
+                        contentPacientes.classList.add('hidden');
+                    } else {
+                        tabPacientes.classList.add('tab-active');
+                        tabDashboard.classList.remove('tab-active');
+                        contentPacientes.classList.remove('hidden');
+                        contentDashboard.classList.add('hidden');
+                    }
+                };
+                
+                tabDashboard.addEventListener('click', () => switchTab('dashboard'));
+                tabPacientes.addEventListener('click', () => switchTab('pacientes'));
+            }
+        });
+    </script>
+</body>
+</html>
